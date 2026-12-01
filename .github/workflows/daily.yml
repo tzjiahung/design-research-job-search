@@ -12,7 +12,7 @@ on:
         default: ""
 
 permissions:
-  contents: write         # lets the job save seen.json back to the repo
+  contents: write         # lets the job save seen.json and job_ids.json back to the repo
 
 concurrency: digest       # never run two at once (they'd both update seen.json)
 
@@ -39,5 +39,5 @@ jobs:
         run: |
           git config user.name "job-digest-bot"
           git config user.email "job-digest-bot@users.noreply.github.com"
-          git add seen.json
+          git add seen.json job_ids.json
           git diff --cached --quiet || git commit -m "Update seen jobs" && git push
