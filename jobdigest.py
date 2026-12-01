@@ -29,6 +29,8 @@ import config
 
 ROOT = Path(__file__).parent
 SEEN_FILE = ROOT / "seen.json"
+# Posting ID -> the key a job was first saved under, so a renamed posting keeps its row.
+IDS_FILE = ROOT / "job_ids.json"
 
 ROLE_RE = re.compile("|".join(config.ROLE_PATTERNS), re.I)
 EXCLUDE_RE = re.compile("|".join(config.EXCLUDE_PATTERNS), re.I)
@@ -239,7 +241,7 @@ def is_design_internship(title, text=None):
     return bool(text and maybe_ux_research(title) and UX_RESEARCH_CONTEXT_RE.search(text))
 
 
-def job(company, title, url, locations, source, sponsorship, posted=None):
+def job(company, title, url, locations, source, sponsorship, posted=None, job_id=None):
     return {
         "company": company.strip(),
         "title": re.sub(r"\s+", " ", title).strip(),
@@ -249,6 +251,7 @@ def job(company, title, url, locations, source, sponsorship, posted=None):
         "sponsorship": str(sponsorship),
         "wrong_degree": getattr(sponsorship, "wrong_degree", False),
         "posted": posted,
+        "job_id": job_id,  # the board's own ID, which survives a title change
     }
 
 
@@ -403,9 +406,11 @@ def from_workday(site):
         if not is_design_internship(title, strip_html(info.get("jobDescription"))):
             continue  # a generic "Research Intern" that isn't UX research
         locs = [info.get("location", "")] + info.get("additionalLocations", [])
+        # Paths end in the requisition ID, e.g. ".../2027-Intern---Experience-Design_R173804".
+        req = path.rsplit("/", 1)[-1].rpartition("_")[2] if "_" in path else ""
         out.append(job(site["company"], title, f"https://{host}/{name}{path}", locs, "Workday",
                        described(strip_html(info.get("jobDescription"))),
-                       info.get("startDate")))
+                       info.get("startDate"), f"workday:{host}:{req}" if req else None))
     return out
 
 
@@ -1503,8 +1508,25 @@ def plain_name(company):
 SKIP_COMPANIES = {plain_name(c) for c in config.SKIP_COMPANIES}
 
 
-def merge(jobs):
-    """One entry per company + title, however many boards list it."""
+def title_key(j):
+    company = norm(j["company"])
+    key = f"{config.COMPANY_ALIASES.get(company, company)}|{norm(j['title'])}"
+    return config.SAME_JOBS.get(key, key)
+
+
+def merge(jobs, ids=None):
+    """One entry per company + title, however many boards list it. `ids` maps a
+    board's posting ID to the key it was first saved under: when a company renames a
+    posting, the job (and its alert-email copies) stays under that first key, so it
+    keeps its sheet row instead of showing up as new. New IDs are added to `ids`."""
+    ids = {} if ids is None else ids
+    renamed = {}
+    for j in jobs:
+        if j.get("job_id"):
+            key = title_key(j)
+            first = ids.setdefault(j["job_id"], key)
+            if first != key:
+                renamed[key] = first
     merged = {}
     for j in jobs:
         regions = regions_for(j["locations"])
@@ -1512,9 +1534,10 @@ def merge(jobs):
             continue
         if plain_name(j["company"]) in SKIP_COMPANIES:
             continue
-        company = norm(j["company"])
-        key = f"{config.COMPANY_ALIASES.get(company, company)}|{norm(j['title'])}"
-        key = config.SAME_JOBS.get(key, key)
+        key = title_key(j)
+        key = renamed.get(key, key)
+        if j.get("job_id") and key in merged:  # the employer's own board has the current title
+            merged[key]["title"] = j["title"]
         m = merged.setdefault(key, dict(j, key=key, regions=[], links={}, received={},
                                         tasks=set()))
         absorb(m, dict(j, regions=regions, links={j["source"]: j["url"]},
@@ -1678,7 +1701,8 @@ def main():
     if first_run and not os.environ.get("ALERT_LOOKBACK"):
         ALERT_LOOKBACK = "60d"  # include every alert already in the inbox
     raw, errors, failed = collect()
-    jobs = merge(raw)
+    ids = json.loads(IDS_FILE.read_text()) if IDS_FILE.exists() else {}
+    jobs = merge(raw, ids)
     new_jobs = [j for j in jobs if j["key"] not in seen]
     if os.environ.get("SHEET_ID") and not args.dry_run:
         try:
@@ -1705,6 +1729,7 @@ def main():
     for j in new_jobs:
         seen[j["key"]] = today
     SEEN_FILE.write_text(json.dumps(seen, indent=1, sort_keys=True) + "\n")
+    IDS_FILE.write_text(json.dumps(ids, indent=1, sort_keys=True) + "\n")
 
 
 if __name__ == "__main__":
