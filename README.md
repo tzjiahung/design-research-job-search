@@ -30,8 +30,9 @@ be read on a given day is listed at the bottom of the email instead of breaking 
 Seattle time. The first email listed everything open at the time; since then each email
 has only jobs you haven't been sent. If nothing is new, you still get a short "No new
 design/research internships" email. Jobs already sent are remembered in `seen.json`, which the
-Action updates on its own. `job_ids.json` remembers each Workday posting's ID, so when a company
-renames a posting (e.g. Adobe's "Experience Design" intern became "Product Design") it stays the
+Action updates on its own. `job_ids.json` remembers each Workday and Oracle posting's ID, so when a company
+renames a posting (e.g. Adobe's "Experience Design" intern became "Product Design", Dell's
+"User Research Graduate Intern" became "User Research Intern, Qualitative Insights") it stays the
 same job, with the same sheet row, instead of showing up as new.
 
 ## Which jobs count

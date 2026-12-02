@@ -440,7 +440,8 @@ def from_oracle(site):
         out.append(job(site["company"], r["Title"],
                        f"https://{host}/hcmUI/CandidateExperience/en/sites/"
                        f"{site.get('url_site', num)}/job/{rid}",
-                       locs, "Oracle", described(text), r.get("PostedDate")))
+                       locs, "Oracle", described(text), r.get("PostedDate"),
+                       f"oracle:{host}:{num}:{rid}"))
     return out
 
 
