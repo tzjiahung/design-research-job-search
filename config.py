@@ -47,6 +47,7 @@ OTHER_DESIGN_FIELDS = [
     r"system design", r"validation", r"\bqa\b", r"\bcad\b", r"draft", r"technician",
     r"thermal", r"equipment", r"\bfan\b", r"\br&d\b", r"design (and|&) development",
     r"computational", r"\baudio\b", r"tech design", r"technology design", r"mission design",
+    r"\bindex\b",  # S&P Global "Index Design" (financial indices)
     # buildings, infrastructure, stores
     r"build", r"construction", r"virtual design", r"bridge", r"highway", r"airfield",
     r"aviation", r"regenerative", r"\bstore\b", r"retail", r"merchandis",
@@ -77,9 +78,9 @@ EXCLUDE_PATTERNS = [
 
 # Excluded too, unless the title also has a clear UX term, so "Hardware UX Design Intern"
 # or "UX Research Intern, Hardware" count but "Hardware Design Intern" (chips) doesn't.
-# Same for brand and graphic design, which the user isn't pursuing ("Graphic & Visual
-# Designer Intern" is out, "Graphic Design Intern (UX/UI)" stays).
-UX_ONLY_WITH = [r"hardware", r"\bbrand(s|ing)?\b", r"graphic"]
+# Same for brand, graphic and visual design, which the user isn't pursuing ("Graphic &
+# Visual Designer Intern" is out, "Graphic Design Intern (UX/UI)" stays).
+UX_ONLY_WITH = [r"hardware", r"\bbrand(s|ing)?\b", r"graphic", r"visual"]
 CLEAR_UX_TERMS = [
     r"\bux\b", r"\bui\b", r"\bui ?/?ux\b", r"user experience", r"user research",
     r"ux research", r"interaction design", r"human factors", r"\bhci\b",
