@@ -48,6 +48,7 @@ OTHER_DESIGN_FIELDS = [
     r"thermal", r"equipment", r"\bfan\b", r"\br&d\b", r"design (and|&) development",
     r"computational", r"\baudio\b", r"tech design", r"technology design", r"mission design",
     r"\bindex\b",  # S&P Global "Index Design" (financial indices)
+    r"\bline design\b",  # Exo "Line Design Services" (power-line engineering)
     # buildings, infrastructure, stores
     r"build", r"construction", r"virtual design", r"bridge", r"highway", r"airfield",
     r"aviation", r"regenerative", r"\bstore\b", r"retail", r"merchandis",
@@ -190,6 +191,8 @@ SAME_JOBS = {
     "ptc|ui ux design intern summer": "ptc|ui ux designer intern summer",
     # Jobright lists one Carnival posting under both brands (the text says "Princess").
     "holland america line|intern ux design": "princess cruises|intern ux design",
+    # Jobright relisted Addepar's "Design Intern - Summer 2027" as "Product Design Intern".
+    "addepar|product design intern summer": "addepar|design intern summer",
 }
 
 COMPANY_ALIASES = {
