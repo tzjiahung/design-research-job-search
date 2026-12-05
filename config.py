@@ -171,8 +171,7 @@ ASHBY = [
 # Studios/brands that repost the same job; treated as one company when de-duplicating.
 # Companies the user doesn't want, whichever board lists them (matched like the
 # industry map: ignoring case, a trailing "Inc."/"Corporation" and parentheses).
-SKIP_COMPANIES = ["IBM",
-                  "Mueller Communications"]  # PR agency; its "Design Intern" is visual design
+SKIP_COMPANIES = ["IBM"]
 # Jobs known not to sponsor when the posting doesn't say so (e.g. alert emails have no
 # description). Values are the sheet's Key column.
 NO_SPONSORSHIP_JOBS = ["cna insurance|technology intern program agile product design",
