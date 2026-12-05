@@ -48,6 +48,7 @@ OTHER_DESIGN_FIELDS = [
     r"thermal", r"equipment", r"\bfan\b", r"\br&d\b", r"design (and|&) development",
     r"computational", r"\baudio\b", r"tech design", r"technology design", r"mission design",
     r"\bindex\b",  # S&P Global "Index Design" (financial indices)
+    r"\bline design\b",  # Exo "Line Design Services" (power-line engineering)
     # buildings, infrastructure, stores
     r"build", r"construction", r"virtual design", r"bridge", r"highway", r"airfield",
     r"aviation", r"regenerative", r"\bstore\b", r"retail", r"merchandis",
@@ -170,7 +171,8 @@ ASHBY = [
 # Studios/brands that repost the same job; treated as one company when de-duplicating.
 # Companies the user doesn't want, whichever board lists them (matched like the
 # industry map: ignoring case, a trailing "Inc."/"Corporation" and parentheses).
-SKIP_COMPANIES = ["IBM"]
+SKIP_COMPANIES = ["IBM",
+                  "Mueller Communications"]  # PR agency; its "Design Intern" is visual design
 # Jobs known not to sponsor when the posting doesn't say so (e.g. alert emails have no
 # description). Values are the sheet's Key column.
 NO_SPONSORSHIP_JOBS = ["cna insurance|technology intern program agile product design",
@@ -190,6 +192,8 @@ SAME_JOBS = {
     "ptc|ui ux design intern summer": "ptc|ui ux designer intern summer",
     # Jobright lists one Carnival posting under both brands (the text says "Princess").
     "holland america line|intern ux design": "princess cruises|intern ux design",
+    # Jobright relisted Addepar's "Design Intern - Summer 2027" as "Product Design Intern".
+    "addepar|product design intern summer": "addepar|design intern summer",
 }
 
 COMPANY_ALIASES = {
