@@ -179,10 +179,13 @@ NO_SPONSORSHIP_JOBS = ["cna insurance|technology intern program agile product de
                        "optimum|intern product design"]
 
 # Jobs whose posting asks for undergrads only (or PhDs only) but that we only hear about
-# through alert emails we can't read the posting for (Jobright blocks scripts).
+# through alert emails we can't read the posting for (Jobright blocks scripts), or whose
+# posting doesn't say so in a way the text checks catch.
 WRONG_DEGREE_JOBS = {
     "jewelers mutual group|ux research intern summer of",
     "princess cruises|intern ux design",  # also listed as Holland America Line
+    "microsoft|ux research intern",  # PhD only
+    "microsoft|product design intern",  # bachelor's only
 }
 
 # The same job under a different title on another board: {new Key: Key already in the sheet}.
