@@ -184,6 +184,13 @@ WRONG_DEGREE_JOBS = {
     "jewelers mutual group|ux research intern summer of",
     "princess cruises|intern ux design",  # also listed as Holland America Line
 }
+# Single postings (by link) that are undergrad-only or PhD-only. Unlike the Keys above,
+# a later posting with the same title (say, one open to master's) still gets through.
+WRONG_DEGREE_POSTINGS = {
+    "https://apply.careers.microsoft.com/careers/job/1970393557114188",  # UX Research INTERN, PhD
+    "https://apply.careers.microsoft.com/careers/job/1970393557114189",  # Product Design INTERN, BS
+    "https://jobright.ai/jobs/info/6b171219bacfefb9f725bf0e",  # Jobright copy of the one above
+}
 
 # The same job under a different title on another board: {new Key: Key already in the sheet}.
 SAME_JOBS = {

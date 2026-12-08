@@ -820,8 +820,22 @@ def from_microsoft():
             posted = datetime.datetime.fromtimestamp(p["postedTs"], datetime.timezone.utc).date().isoformat()
         out.append(job("Microsoft", p["name"],
                        "https://apply.careers.microsoft.com" + p["positionUrl"],
-                       p.get("locations", []), "Microsoft", "Not stated", posted))
+                       p.get("locations", []), "Microsoft", microsoft_described(p["id"]),
+                       posted))
     return out
+
+
+def microsoft_described(position_id):
+    """Sponsorship and degree check from the posting's description. Search results have
+    no description, so it's fetched per job; if that fails the job is kept as before."""
+    try:
+        time.sleep(1)  # Microsoft rate-limits quick bursts
+        data = fetch_json("https://apply.careers.microsoft.com/api/pcsx/position_details?"
+                          + urllib.parse.urlencode({"position_id": position_id,
+                                                    "domain": "microsoft.com", "hl": "en"}))
+    except (urllib.error.URLError, ValueError, ConnectionError, TimeoutError):
+        return "Not stated"
+    return described(strip_html((data.get("data") or {}).get("jobDescription")))
 
 
 def from_amazon():
@@ -1523,6 +1537,8 @@ def merge(jobs, ids=None):
     ids = {} if ids is None else ids
     renamed = {}
     for j in jobs:
+        if j["url"] in config.WRONG_DEGREE_POSTINGS:
+            j["wrong_degree"] = True
         if j.get("job_id"):
             key = title_key(j)
             first = ids.setdefault(j["job_id"], key)
