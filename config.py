@@ -432,7 +432,7 @@ INDUSTRIES = {
     ],
     "Consulting & Services": [
         "Accenture", "Athena Global Advisors", "Bound", "Dimensional Innovations",
-        "DMS International", "Gallup", "HDR", "KPMG", "Marketeq Talent",
+        "DMS International", "Gallup", "Harvey Nash", "HDR", "KPMG", "Marketeq Talent",
         "Morgan Philips Group", "Mueller Communications", "Product Manager Accelerator",
         "Reingold", "Ryan", "SoTalent", "UDig", "Vermilion", "World Wide Technology",
     ],
