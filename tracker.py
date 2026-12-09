@@ -5,7 +5,9 @@ Signs in as a Google Cloud service account (key JSON in SHEET_SA_KEY) that the s
 listing disappeared as Closed (and reopens them if they come back; a job the user closed
 stays closed). "Application", "Applied on" and "Notes" belong to the user
 and are never written, so rows can be sorted or filtered freely: rows are matched by the
-hidden Key, and columns by their header, so the user can add or move columns too.
+hidden Key, and columns by their header, so the user can add or move columns too. A sort
+must move whole rows, Key included: the filter is kept spanning every column, and a run
+stops without writing if a row's Key doesn't match its Company.
 """
 import json
 import os
@@ -130,7 +132,7 @@ def sync(jobs, failed, seen, today):
     `failed` names the boards that couldn't be read (their jobs are left as they are)."""
     from jobdigest import primary_link
     sheet = Sheet()
-    tabs = sheet.get("", fields="sheets.properties")["sheets"]
+    tabs = sheet.get("", fields="sheets.properties,sheets.basicFilter")["sheets"]
     sid = next((t["properties"]["sheetId"] for t in tabs if t["properties"]["title"] == TAB),
                None)
     if sid is None:
@@ -141,6 +143,14 @@ def sync(jobs, failed, seen, today):
         raise RuntimeError(f"sheet is missing columns: {', '.join(missing)}")
     col = {h: i for i, h in enumerate(header)}
     rows = [r + [""] * (len(header) - len(r)) for r in rows]
+    misplaced = [i + 2 for i, r in enumerate(rows)
+                 if r[col["Key"]] and not key_fits(r[col["Key"]], r[col["Company"]])]
+    if misplaced:  # writing now would put jobs' details on the wrong rows
+        raise RuntimeError(
+            f"{len(misplaced)} rows' hidden Key doesn't match their Company (rows "
+            f"{', '.join(map(str, misplaced[:10]))}{'…' if len(misplaced) > 10 else ''}). "
+            "Columns A–O were probably sorted or moved without the hidden Key columns. "
+            "The sheet wasn't updated; fix the Keys (or undo the sort) first.")
     where = {r[col["Key"]]: i + 1 for i, r in enumerate(rows) if r[col["Key"]]}
 
     new = [j for j in jobs if j["key"] not in where]
@@ -192,5 +202,31 @@ def sync(jobs, failed, seen, today):
                                        col["Closed on"]: text(today),
                                        col["Closed by"]: text("digest")})
         closed += 1
+    reqs += widen_filter(tabs, sid, len(header))
     sheet.update(reqs)
     return {"added": len(new), "reopened": reopened, "closed": closed}
+
+
+def key_fits(key, company):
+    """Whether a row's Key belongs to the company on that row. A Key keeps the company
+    it was made with (see jobdigest.title_key), allowing for aliases and SAME_JOBS."""
+    from jobdigest import norm
+    name = norm(company)
+    name = config.COMPANY_ALIASES.get(name, name)
+    ok = {name} | {new.split("|")[0] for old, new in config.SAME_JOBS.items()
+                   if old.split("|")[0] == name}
+    return key.split("|")[0] in ok
+
+
+def widen_filter(tabs, sid, width):
+    """The sheet's filter must span every column, hidden Key columns included: sorting
+    with a filter on A–O alone moves those columns but leaves Key behind (2026-12-04).
+    Applied last, and without the sort order, so it doesn't re-sort the rows."""
+    tab = next(t for t in tabs if t["properties"]["sheetId"] == sid)
+    f = tab.get("basicFilter")
+    if not f or f["range"].get("endColumnIndex", width) >= width:
+        return []
+    rng = {"sheetId": sid, "startRowIndex": f["range"].get("startRowIndex", 0),
+           "startColumnIndex": 0, "endColumnIndex": width}
+    return [{"setBasicFilter": {"filter": {"range": rng,
+                                           "filterSpecs": f.get("filterSpecs", [])}}}]
