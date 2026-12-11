@@ -205,6 +205,11 @@ SAME_JOBS = {
     "adobe|intern product designer": "adobe|intern product design",
 }
 
+# Careers sites that embed a Greenhouse board (links carry ?gh_jid=): site -> board slug.
+# Used to check whether an aggregator's listing is still open.
+GREENHOUSE_SITES = {"coinbase.com": "coinbase", "pinterestcareers.com": "pinterest",
+                    "careers.duolingo.com": "duolingo"}
+
 COMPANY_ALIASES = {
     "activision blizzard": "activision", "raven software": "activision",
     "treyarch": "activision", "blizzard": "activision", "doordash": "doordash usa",
