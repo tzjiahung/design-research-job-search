@@ -153,18 +153,59 @@ class Described(str):
 
 WRONG_DEGREES = {"Undergrad only", "PhD only"}
 
+# Degree levels a title or an enrollment sentence names: U(ndergrad), M(aster's), P(hD).
+LEVEL_RES = {
+    "U": re.compile(r"\bundergrad|\bbachelor|\b(bs|ba|bfa|bsc)\b", re.I),
+    "M": re.compile(r"\bmaster|\b(ms|mba|mfa|mdes|mhci|msc)\b", re.I),  # not "MA" (Massachusetts)
+    "P": re.compile(r"\bph\.?\s?d\b|doctora(l|te)", re.I),
+}
+GRAD_WORD_RE = re.compile(r"(?<!under)(?<!under-)\bgraduate (students?|degree|program|school|level)", re.I)
+# Sentences that say who can apply, as opposed to pay tables or team bios.
+ENROLLED_RE = re.compile(
+    r"pursuing|enrolled|working towards?|currently (a|an|in)\b|in (the )?process of obtaining|"
+    r"students?\b|candidates?\b|degree program|program of study", re.I)
+DEGREE_LABELS = {
+    "U": "Undergrad only", "M": "Master's only", "P": "PhD only",
+    "UM": "Bachelor's/Master's", "MP": "Master's/PhD", "UP": "Any level", "UMP": "Any level",
+}
+
+
+def levels_in(text, grad_word=True):
+    found = {k for k, rx in LEVEL_RES.items() if rx.search(text)}
+    if grad_word and GRAD_WORD_RE.search(text):
+        found |= {"M", "P"}
+    return found
+
+
+def degree_label(levels):
+    return DEGREE_LABELS.get("".join(k for k in "UMP" if k in levels), "")
+
+
+def title_degree(title):
+    """The degree a title names ("BS/MS", "PhD", "Graduate"), or ""."""
+    found = levels_in(title, grad_word=False)
+    if re.search(r"(?<!under)graduate", title, re.I):
+        found |= {"M", "P"}
+    return degree_label(found)
+
 
 def degree_of(text):
-    """The degree a posting asks for, as the tracker's Degree column shows it."""
+    """The degree a posting's description asks for, as the tracker's Degree column and
+    the email's tag show it: "Undergrad only", "Master's only", "PhD only",
+    "Bachelor's/Master's", "Master's/PhD", "Any level", or "" when it doesn't say."""
     if not text:
         return ""
-    if undergrad_only_text(text):
+    if undergrad_only_text(text):  # the long-tested checks win
         return "Undergrad only"
     if phd_only_text(text):
         return "PhD only"
-    if GRAD_TEXT_RE.search(text):
-        return "Grad OK"
-    return ""
+    found = set()
+    for sentence in re.split(r"(?<=[.!?;:])\s+|\n+|•", text):
+        if len(sentence) < 400 and ENROLLED_RE.search(sentence):
+            found |= levels_in(sentence)
+    label = degree_label(found)
+    # One level named in passing isn't enough to call a job undergrad- or PhD-only.
+    return "" if label in WRONG_DEGREES else label
 
 
 def described(text):
@@ -272,7 +313,7 @@ def job(company, title, url, locations, source, sponsorship, posted=None, job_id
         "source": source,
         "sponsorship": str(sponsorship),
         # Undergrad- and PhD-only jobs are still sent, tagged with this.
-        "degree": wrong or getattr(sponsorship, "degree", ""),
+        "degree": wrong or title_degree(title) or getattr(sponsorship, "degree", ""),
         "wrong_degree": wrong,
         "posted": posted,
         "job_id": job_id,  # the board's own ID, which survives a title change
@@ -1622,9 +1663,6 @@ def merge(jobs, ids=None):
     for k, m in merged.items():
         if k in config.WRONG_DEGREE_JOBS:
             m["wrong_degree"] = m["degree"] = config.WRONG_DEGREE_JOBS[k]
-    for m in merged.values():
-        if not m.get("degree") and GRAD_RE.search(m["title"]):  # "BS/MS", "Graduate Intern"
-            m["degree"] = "Grad OK"
     for key in config.NO_SPONSORSHIP_JOBS:
         if key in merged:
             merged[key]["sponsorship"] = "No sponsorship"
@@ -1669,7 +1707,10 @@ def fold_shortened_alerts(merged):
 
 # ---------- email ----------
 
-DEGREE_STYLE = "background:#fef7e0;color:#b06000"  # "Undergrad only" / "PhD only" tag
+DEGREE_STYLE = {  # the degree tag; amber when it rules out a master's student
+    False: "background:#e8f0fe;color:#1967d2",
+    True: "background:#fef7e0;color:#b06000",
+}
 SPONSOR_STYLE = {
     "Sponsors": "background:#e6f4ea;color:#137333",
     "No sponsorship": "background:#fce8e6;color:#a50e0e",
@@ -1742,8 +1783,8 @@ def render(new_jobs, total_open, first_run, errors):
                 f'<span style="font-size:12px;padding:1px 6px;border-radius:4px;'
                 f'{SPONSOR_STYLE[j["sponsorship"]]}">{j["sponsorship"]}</span> '
                 + (f'<span style="font-size:12px;padding:1px 6px;border-radius:4px;'
-                   f'{DEGREE_STYLE}">{html.escape(j["wrong_degree"])}</span> '
-                   if j.get("wrong_degree") else "") +
+                   f'{DEGREE_STYLE[j["degree"] in WRONG_DEGREES]}">'
+                   f'{html.escape(j["degree"])}</span> ' if j.get("degree") else "") +
                 f'<span style="font-size:12px;color:#5f6368">'
                 f'{when(j)}via {others}</span>'
                 "</div>"
