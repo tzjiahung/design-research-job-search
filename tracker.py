@@ -127,9 +127,11 @@ def set_up(sheet, tabs):
     return sid
 
 
-def sync(jobs, failed, seen, today):
+def sync(jobs, failed, seen, today, still_listed=()):
     """Bring the Openings tab up to date. `jobs` are the merged open jobs from this run;
-    `failed` names the boards that couldn't be read (their jobs are left as they are)."""
+    `failed` names the boards that couldn't be read (their jobs are left as they are);
+    `still_listed` are keys of open jobs the digest leaves out (undergrad- or PhD-only),
+    whose rows stay Open."""
     from jobdigest import primary_link
     sheet = Sheet()
     tabs = sheet.get("", fields="sheets.properties,sheets.basicFilter")["sheets"]
@@ -193,7 +195,7 @@ def sync(jobs, failed, seen, today):
     failed = set(failed)
     for key, i in where.items():
         row = rows[i - 1]
-        if key in open_keys or row[col["Status"]] != "Open":
+        if key in open_keys or key in still_listed or row[col["Status"]] != "Open":
             continue
         tasks = set(filter(None, row[col["Sources"]].split(", ")))
         if tasks & failed or tasks <= UNCHECKABLE:

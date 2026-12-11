@@ -1529,11 +1529,13 @@ def title_key(j):
     return config.SAME_JOBS.get(key, key)
 
 
-def merge(jobs, ids=None):
+def merge(jobs, ids=None, wrong_degree_keys=None):
     """One entry per company + title, however many boards list it. `ids` maps a
     board's posting ID to the key it was first saved under: when a company renames a
     posting, the job (and its alert-email copies) stays under that first key, so it
-    keeps its sheet row instead of showing up as new. New IDs are added to `ids`."""
+    keeps its sheet row instead of showing up as new. New IDs are added to `ids`.
+    Keys of jobs left out only for being undergrad- or PhD-only go in
+    `wrong_degree_keys`: they're still open, so the tracker mustn't close their rows."""
     ids = {} if ids is None else ids
     renamed = {}
     for j in jobs:
@@ -1563,8 +1565,11 @@ def merge(jobs, ids=None):
     fold_shortened_alerts(merged)
     # One board's description saying undergrads only (or PhDs only) rules out its
     # alert-email copies too.
-    merged = {k: m for k, m in merged.items()
-              if not m.get("wrong_degree") and k not in config.WRONG_DEGREE_JOBS}
+    wrong = {k for k, m in merged.items()
+             if m.get("wrong_degree") or k in config.WRONG_DEGREE_JOBS}
+    if wrong_degree_keys is not None:
+        wrong_degree_keys.update(wrong)
+    merged = {k: m for k, m in merged.items() if k not in wrong}
     for key in config.NO_SPONSORSHIP_JOBS:
         if key in merged:
             merged[key]["sponsorship"] = "No sponsorship"
@@ -1719,12 +1724,14 @@ def main():
         ALERT_LOOKBACK = "60d"  # include every alert already in the inbox
     raw, errors, failed = collect()
     ids = json.loads(IDS_FILE.read_text()) if IDS_FILE.exists() else {}
-    jobs = merge(raw, ids)
+    wrong_degree_keys = set()
+    jobs = merge(raw, ids, wrong_degree_keys)
     new_jobs = [j for j in jobs if j["key"] not in seen]
     if os.environ.get("SHEET_ID") and not args.dry_run:
         try:
             import tracker
-            print("sheet:", tracker.sync(jobs, failed, seen, datetime.date.today().isoformat()))
+            print("sheet:", tracker.sync(jobs, failed, seen, datetime.date.today().isoformat(),
+                                         still_listed=wrong_degree_keys))
         except Exception as exc:  # the email still goes out
             errors.append(f"Google Sheet: {exc}")
 
