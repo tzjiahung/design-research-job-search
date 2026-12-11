@@ -9,6 +9,7 @@ Needs GMAIL_ADDRESS and GMAIL_APP_PASSWORD env vars to send (TO_EMAIL optional).
 
 import argparse
 import concurrent.futures
+import functools
 import datetime
 import html
 import http.cookiejar
@@ -1359,16 +1360,34 @@ def from_interndock():
                            "Intern Dock", "Not stated"))
     if company is None:
         raise RuntimeError("page layout changed (no listings found)")
-    # Intern Dock keeps listings up after the employer closes them, so drop any whose
-    # posting is gone from the employer's own board.
+    # Intern Dock keeps listings up after the employer closes them.
+    return drop_gone(out)
+
+
+def drop_gone(jobs):
+    """Drop jobs whose posting is gone from the employer's own board. Aggregators (Intern
+    Dock, Simplify) keep listing closed jobs; dropping them here is what marks their
+    tracker rows Closed (the row stays, tagged Closed by the digest)."""
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        gone = list(pool.map(posting_gone, [j["url"] for j in out]))
-    return [j for j, g in zip(out, gone) if not g]
+        gone = list(pool.map(posting_gone, [j["url"] for j in jobs]))
+    return [j for j, g in zip(jobs, gone) if not g]
 
 
 GREENHOUSE_JOB_RE = re.compile(r"//(?:job-)?boards(?:\.eu)?\.greenhouse\.io/([^/?#]+)/jobs/(\d+)")
 LEVER_JOB_RE = re.compile(r"//jobs\.lever\.co/([^/?#]+)/([0-9a-f-]{36})")
 WORKDAY_JOB_RE = re.compile(r"//([^./]+)\.(wd\d+)\.myworkdayjobs\.com/(?:[a-z]{2}-[A-Z]{2}/)?([^/?#]+)/job/([^?#]+)")
+ASHBY_JOB_RE = re.compile(r"//jobs\.ashbyhq\.com/([^/?#]+)/([0-9a-f-]{36})")
+GH_JID_RE = re.compile(r"//(?:www\.)?([^/?#]+)/[^#]*[?&]gh_jid=(\d+)")
+
+
+@functools.lru_cache(maxsize=None)
+def ashby_job_ids(slug):
+    """The posting IDs on an Ashby board, or None when the board can't be read."""
+    try:
+        data = fetch_json(f"https://api.ashbyhq.com/posting-api/job-board/{urllib.parse.quote(slug)}")
+    except Exception:
+        return None
+    return {j["id"] for j in data.get("jobs", [])}
 
 
 def posting_gone(url):
@@ -1380,6 +1399,12 @@ def posting_gone(url):
         api = f"https://api.lever.co/v0/postings/{m[1]}/{m[2]}"
     elif m := WORKDAY_JOB_RE.search(url):
         api = f"https://{m[1]}.{m[2]}.myworkdayjobs.com/wday/cxs/{m[1]}/{m[3]}/job/{m[4]}"
+    elif (m := GH_JID_RE.search(url)) and m[1] in config.GREENHOUSE_SITES:
+        # Careers sites that embed a Greenhouse board, e.g. coinbase.com/...?gh_jid=123.
+        api = f"https://boards-api.greenhouse.io/v1/boards/{config.GREENHOUSE_SITES[m[1]]}/jobs/{m[2]}"
+    elif m := ASHBY_JOB_RE.search(url):
+        ids = ashby_job_ids(m[1])
+        return ids is not None and bool(ids) and m[2] not in ids
     else:
         return False
     try:
@@ -1455,7 +1480,8 @@ def from_simplify():
         posted = datetime.datetime.fromtimestamp(j["date_posted"], datetime.timezone.utc).date().isoformat()
         out.append(job(j["company_name"], title, j["url"], j.get("locations", []), "Simplify",
                        mapping.get(j.get("sponsorship"), "Not stated"), posted))
-    return out
+    # Simplify also keeps some listings after the employer closes them.
+    return drop_gone(out)
 
 
 def collect():
