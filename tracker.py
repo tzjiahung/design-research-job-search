@@ -194,6 +194,9 @@ def sync(jobs, failed, seen, today):
                 else:  # the user closed it; leave that be
                     for h in ("Status", "Closed on", "Closed by"):
                         del update[col[h]]
+            if ("Degree" in col and not j.get("degree")
+                    and row[col["Degree"]] not in ("", "Not stated")):
+                del update[col["Degree"]]  # this run couldn't tell; keep what we knew
             reqs += write(sid, where[j["key"]] + shift, update)
     failed = set(failed)
     for key, i in where.items():
