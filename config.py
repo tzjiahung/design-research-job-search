@@ -201,6 +201,8 @@ SAME_JOBS = {
     "holland america line|intern ux design": "princess cruises|intern ux design",
     # Jobright relisted Addepar's "Design Intern - Summer 2027" as "Product Design Intern".
     "addepar|product design intern summer": "addepar|design intern summer",
+    # Jobright relisted Adobe's "2027 Intern – Product Design" (R173804) as "Product Designer".
+    "adobe|intern product designer": "adobe|intern product design",
 }
 
 COMPANY_ALIASES = {
