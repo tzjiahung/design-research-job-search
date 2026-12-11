@@ -89,7 +89,7 @@ CLEAR_UX_TERMS = [
     r"human[- ]computer interaction", r"human[- ]centered design",
 ]
 
-# Titles naming only a PhD ("UX Research Intern, PhD") are skipped; "MS/PhD" or
+# Titles naming only a PhD ("UX Research Intern, PhD") are tagged "PhD"; "MS/PhD" or
 # "BS/MS/PhD" are kept because another degree is listed too.
 PHD_PATTERNS = [r"\bph\.?\s?d\b", r"doctora(l|te)"]
 OTHER_DEGREE_PATTERNS = [
@@ -97,13 +97,13 @@ OTHER_DEGREE_PATTERNS = [
 ]
 
 # Titles naming only an undergrad degree ("UX Intern - Undergrad Students") are
-# skipped; "Undergraduate or Graduate" and "BS/MS" are kept.
+# tagged "Bachelor's"; "Undergraduate or Graduate" and "BS/MS" are kept.
 UNDERGRAD_PATTERNS = [r"undergrad", r"bachelor"]
 GRAD_PATTERNS = [
     r"(?<!under)graduate", r"master", r"\b(ms|ma|mba|msc|mfa|mdes|mhci)\b", r"\bph\.?\s?d\b",
 ]
 # Descriptions that ask only for undergrads ("Second-year undergraduate student pursuing a
-# Bachelor's degree") are skipped too, unless they also mention a graduate degree.
+# Bachelor's degree") are tagged too, unless they also mention a graduate degree.
 UNDERGRAD_TEXT_PATTERNS = [
     r"undergraduate students?\b",
     r"(pursuing|enrolled in|working toward)[^.\n]{0,40}(bachelor|undergraduate)",
@@ -114,7 +114,7 @@ GRAD_TEXT_PATTERNS = [
     r"\bph\.?\s?d\b",
 ]
 # Descriptions that ask only for PhD students ("Currently pursuing a PhD in statistics")
-# are skipped too, unless they also mention a bachelor's or master's.
+# are tagged too, unless they also mention a bachelor's or master's.
 PHD_TEXT_PATTERNS = [
     r"(pursuing|enrolled in|working towards?|in (the )?process of obtaining)[^.\n]{0,80}\bph\.?\s?d\b",
 ]
@@ -182,15 +182,15 @@ NO_SPONSORSHIP_JOBS = ["cna insurance|technology intern program agile product de
 # Jobs whose posting asks for undergrads only (or PhDs only) but that we only hear about
 # through alert emails we can't read the posting for (Jobright blocks scripts).
 WRONG_DEGREE_JOBS = {  # Key -> what the tracker's Degree column shows
-    "jewelers mutual group|ux research intern summer of": "Undergrad only",
-    "princess cruises|intern ux design": "Undergrad only",  # also listed as Holland America Line
+    "jewelers mutual group|ux research intern summer of": "Bachelor's",
+    "princess cruises|intern ux design": "Bachelor's",  # also listed as Holland America Line
 }
 # Single postings (by link) that are undergrad-only or PhD-only. Unlike the Keys above,
 # a later posting with the same title (say, one open to master's) still gets through.
 WRONG_DEGREE_POSTINGS = {
-    "https://apply.careers.microsoft.com/careers/job/1970393557114188": "PhD only",  # UX Research INTERN, PhD
-    "https://apply.careers.microsoft.com/careers/job/1970393557114189": "Undergrad only",  # Product Design INTERN, BS
-    "https://jobright.ai/jobs/info/6b171219bacfefb9f725bf0e": "Undergrad only",  # Jobright copy of the one above
+    "https://apply.careers.microsoft.com/careers/job/1970393557114188": "PhD",  # UX Research INTERN, PhD
+    "https://apply.careers.microsoft.com/careers/job/1970393557114189": "Bachelor's",  # Product Design INTERN, BS
+    "https://jobright.ai/jobs/info/6b171219bacfefb9f725bf0e": "Bachelor's",  # Jobright copy of the one above
 }
 
 # The same job under a different title on another board: {new Key: Key already in the sheet}.

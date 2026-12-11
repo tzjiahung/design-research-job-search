@@ -151,20 +151,61 @@ class Described(str):
     wrong_degree = ""
 
 
-WRONG_DEGREES = {"Undergrad only", "PhD only"}
+WRONG_DEGREES = {"Bachelor's", "PhD"}
+
+# Degree levels a title or an enrollment sentence names: U(ndergrad), M(aster's), P(hD).
+LEVEL_RES = {
+    "U": re.compile(r"\bundergrad|\bbachelor|\b(bs|ba|bfa|bsc)\b", re.I),
+    "M": re.compile(r"\bmaster|\b(ms|mba|mfa|mdes|mhci|msc)\b", re.I),  # not "MA" (Massachusetts)
+    "P": re.compile(r"\bph\.?\s?d\b|doctora(l|te)", re.I),
+}
+GRAD_WORD_RE = re.compile(r"(?<!under)(?<!under-)\bgraduate (students?|degree|program|school|level)", re.I)
+# Sentences that say who can apply, as opposed to pay tables or team bios.
+ENROLLED_RE = re.compile(
+    r"pursuing|enrolled|working towards?|currently (a|an|in)\b|in (the )?process of obtaining|"
+    r"students?\b|candidates?\b|degree program|program of study", re.I)
+DEGREE_LABELS = {
+    "U": "Bachelor's", "M": "Master's", "P": "PhD",
+    "UM": "Bachelor's/Master's", "MP": "Master's/PhD", "UP": "Any level", "UMP": "Any level",
+}
+
+
+def levels_in(text, grad_word=True):
+    found = {k for k, rx in LEVEL_RES.items() if rx.search(text)}
+    if grad_word and GRAD_WORD_RE.search(text):
+        found |= {"M", "P"}
+    return found
+
+
+def degree_label(levels):
+    return DEGREE_LABELS.get("".join(k for k in "UMP" if k in levels), "")
+
+
+def title_degree(title):
+    """The degree a title names ("BS/MS", "PhD", "Graduate"), or ""."""
+    found = levels_in(title, grad_word=False)
+    if re.search(r"(?<!under)graduate", title, re.I):
+        found |= {"M", "P"}
+    return degree_label(found)
 
 
 def degree_of(text):
-    """The degree a posting asks for, as the tracker's Degree column shows it."""
+    """The degree a posting's description asks for, as the tracker's Degree column and
+    the email's tag show it: "Bachelor's", "Master's", "PhD",
+    "Bachelor's/Master's", "Master's/PhD", "Any level", or "" when it doesn't say."""
     if not text:
         return ""
-    if undergrad_only_text(text):
-        return "Undergrad only"
+    if undergrad_only_text(text):  # the long-tested checks win
+        return "Bachelor's"
     if phd_only_text(text):
-        return "PhD only"
-    if GRAD_TEXT_RE.search(text):
-        return "Grad OK"
-    return ""
+        return "PhD"
+    found = set()
+    for sentence in re.split(r"(?<=[.!?;:])\s+|\n+|•", text):
+        if len(sentence) < 400 and ENROLLED_RE.search(sentence):
+            found |= levels_in(sentence)
+    label = degree_label(found)
+    # One level named in passing isn't enough to call a job undergrad- or PhD-only.
+    return "" if label in WRONG_DEGREES else label
 
 
 def described(text):
@@ -227,11 +268,13 @@ def phd_only_text(text):
 
 
 def wrong_degree(title):
-    return phd_only(title) or undergrad_only(title)
+    """"PhD" or "Bachelor's" when the title says so, else ""."""
+    return "PhD" if phd_only(title) else "Bachelor's" if undergrad_only(title) else ""
 
 
 def is_design_role(title):
-    if EXCLUDE_RE.search(title) or wrong_degree(title):
+    # Undergrad- and PhD-only titles are kept: the digest tags them (see job()).
+    if EXCLUDE_RE.search(title):
         return False
     if UX_ONLY_WITH_RE.search(title) and not CLEAR_UX_RE.search(title):
         return False
@@ -251,7 +294,7 @@ UX_RESEARCH_CONTEXT_RE = re.compile(
 def maybe_ux_research(title):
     """A generic research internship that needs its description checked."""
     return bool(INTERN_RE.search(title) and GENERIC_RESEARCH_RE.search(title)
-                and not EXCLUDE_RE.search(title) and not wrong_degree(title))
+                and not EXCLUDE_RE.search(title))
 
 
 def is_design_internship(title, text=None):
@@ -261,6 +304,7 @@ def is_design_internship(title, text=None):
 
 
 def job(company, title, url, locations, source, sponsorship, posted=None, job_id=None):
+    wrong = wrong_degree(title) or getattr(sponsorship, "wrong_degree", "")
     return {
         "company": company.strip(),
         "title": re.sub(r"\s+", " ", title).strip(),
@@ -268,8 +312,9 @@ def job(company, title, url, locations, source, sponsorship, posted=None, job_id
         "locations": [l.strip() for l in locations if l and l.strip()],
         "source": source,
         "sponsorship": str(sponsorship),
-        "degree": getattr(sponsorship, "degree", ""),
-        "wrong_degree": getattr(sponsorship, "wrong_degree", ""),
+        # Undergrad- and PhD-only jobs are still sent, tagged with this.
+        "degree": wrong or title_degree(title) or getattr(sponsorship, "degree", ""),
+        "wrong_degree": wrong,
         "posted": posted,
         "job_id": job_id,  # the board's own ID, which survives a title change
     }
@@ -498,7 +543,7 @@ def from_mathworks():
         title = item.findtext("title_raw") or item.findtext("title") or ""
         if not is_design_internship(title) and not (
             item.findtext("job_type") == "Internships" and ROLE_RE.search(title)
-            and not EXCLUDE_RE.search(title) and not wrong_degree(title)
+            and not EXCLUDE_RE.search(title)
         ):
             continue
         loc = item.findtext("locationName") or ", ".join(
@@ -617,11 +662,15 @@ def from_meta():
             body = r.read().decode()
         data = json.loads(body.replace("for (;;);", "", 1))["data"]["job_search_with_featured_jobs"]
         for j in data.get("all_jobs", []) + data.get("featured_jobs", []):
-            if is_design_internship(j.get("title", "")) and not meta_phd_only(j):
+            if is_design_internship(j.get("title", "")):
                 found[j["id"]] = j
-    return [job("Meta", j["title"], f"https://www.metacareers.com/jobs/{jid}",
-                j.get("locations", []), "Meta", "Not stated")
-            for jid, j in found.items()]
+    out = []
+    for jid, j in found.items():
+        out.append(job("Meta", j["title"], f"https://www.metacareers.com/jobs/{jid}",
+                       j.get("locations", []), "Meta", "Not stated"))
+        if meta_phd_only(j):
+            out[-1]["wrong_degree"] = out[-1]["degree"] = "PhD"
+    return out
 
 
 def from_bytedance():
@@ -1576,14 +1625,12 @@ def title_key(j):
     return config.SAME_JOBS.get(key, key)
 
 
-def merge(jobs, ids=None, wrong_degree_keys=None):
+def merge(jobs, ids=None):
     """One entry per company + title, however many boards list it. `ids` maps a
     board's posting ID to the key it was first saved under: when a company renames a
     posting, the job (and its alert-email copies) stays under that first key, so it
     keeps its sheet row instead of showing up as new. New IDs are added to `ids`.
-    Jobs left out for being undergrad- or PhD-only go in the dict `wrong_degree_keys`
-    (Key -> "Undergrad only"/"PhD only"): they're still open, so the tracker keeps
-    their rows Open and shows that in its Degree column."""
+    Undergrad- and PhD-only jobs stay in, tagged in "degree" and "wrong_degree"."""
     ids = {} if ids is None else ids
     renamed = {}
     for j in jobs:
@@ -1611,16 +1658,11 @@ def merge(jobs, ids=None, wrong_degree_keys=None):
                        received={j["source"]: j["received"]} if j.get("received") else {},
                        tasks={j["task"]}))
     fold_shortened_alerts(merged)
-    # One board's description saying undergrads only (or PhDs only) rules out its
-    # alert-email copies too.
-    wrong = {k: m.get("wrong_degree") or config.WRONG_DEGREE_JOBS[k]
-             for k, m in merged.items() if m.get("wrong_degree") or k in config.WRONG_DEGREE_JOBS}
-    if wrong_degree_keys is not None:
-        wrong_degree_keys.update(wrong)
-    merged = {k: m for k, m in merged.items() if k not in wrong}
-    for m in merged.values():
-        if not m.get("degree") and GRAD_RE.search(m["title"]):  # "BS/MS", "Graduate Intern"
-            m["degree"] = "Grad OK"
+    # One board's description saying undergrads only (or PhDs only) tags its
+    # alert-email copies too (absorb() carries the tag over).
+    for k, m in merged.items():
+        if k in config.WRONG_DEGREE_JOBS:
+            m["wrong_degree"] = m["degree"] = config.WRONG_DEGREE_JOBS[k]
     for key in config.NO_SPONSORSHIP_JOBS:
         if key in merged:
             merged[key]["sponsorship"] = "No sponsorship"
@@ -1665,6 +1707,10 @@ def fold_shortened_alerts(merged):
 
 # ---------- email ----------
 
+DEGREE_STYLE = {  # the degree tag; amber when it rules out a master's student
+    False: "background:#e8f0fe;color:#1967d2",
+    True: "background:#fef7e0;color:#b06000",
+}
 SPONSOR_STYLE = {
     "Sponsors": "background:#e6f4ea;color:#137333",
     "No sponsorship": "background:#fce8e6;color:#a50e0e",
@@ -1736,6 +1782,9 @@ def render(new_jobs, total_open, first_run, errors):
                 f'<span style="color:#5f6368">{html.escape(locs)}</span><br>'
                 f'<span style="font-size:12px;padding:1px 6px;border-radius:4px;'
                 f'{SPONSOR_STYLE[j["sponsorship"]]}">{j["sponsorship"]}</span> '
+                + (f'<span style="font-size:12px;padding:1px 6px;border-radius:4px;'
+                   f'{DEGREE_STYLE[j["degree"] in WRONG_DEGREES]}">'
+                   f'{html.escape(j["degree"])}</span> ' if j.get("degree") else "") +
                 f'<span style="font-size:12px;color:#5f6368">'
                 f'{when(j)}via {others}</span>'
                 "</div>"
@@ -1776,14 +1825,12 @@ def main():
         ALERT_LOOKBACK = "60d"  # include every alert already in the inbox
     raw, errors, failed = collect()
     ids = json.loads(IDS_FILE.read_text()) if IDS_FILE.exists() else {}
-    wrong_degree_keys = {}
-    jobs = merge(raw, ids, wrong_degree_keys)
+    jobs = merge(raw, ids)
     new_jobs = [j for j in jobs if j["key"] not in seen]
     if os.environ.get("SHEET_ID") and not args.dry_run:
         try:
             import tracker
-            print("sheet:", tracker.sync(jobs, failed, seen, datetime.date.today().isoformat(),
-                                         still_listed=wrong_degree_keys))
+            print("sheet:", tracker.sync(jobs, failed, seen, datetime.date.today().isoformat()))
         except Exception as exc:  # the email still goes out
             errors.append(f"Google Sheet: {exc}")
 

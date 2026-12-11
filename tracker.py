@@ -129,13 +129,11 @@ def set_up(sheet, tabs):
     return sid
 
 
-def sync(jobs, failed, seen, today, still_listed=None):
-    """Bring the Openings tab up to date. `jobs` are the merged open jobs from this run;
-    `failed` names the boards that couldn't be read (their jobs are left as they are);
-    `still_listed` maps Keys of open jobs the digest leaves out to why ("Undergrad only",
-    "PhD only"): their rows stay Open (Status is about the posting, not the fit), and
-    the Degree column says why."""
-    still_listed = still_listed or {}
+def sync(jobs, failed, seen, today):
+    """Bring the Openings tab up to date. `jobs` are the merged open jobs from this run
+    (undergrad- and PhD-only ones included: Status is about the posting, Degree about
+    the fit); `failed` names the boards that couldn't be read (their jobs are left as
+    they are)."""
     from jobdigest import primary_link
     sheet = Sheet()
     tabs = sheet.get("", fields="sheets.properties,sheets.basicFilter")["sheets"]
@@ -197,22 +195,10 @@ def sync(jobs, failed, seen, today, still_listed=None):
                     for h in ("Status", "Closed on", "Closed by"):
                         del update[col[h]]
             reqs += write(sid, where[j["key"]] + shift, update)
-    for key, degree in still_listed.items():
-        if key not in where:
-            continue  # never in the sheet: the digest leaves it out
-        row = rows[where[key] - 1]
-        update = {col["Degree"]: text(degree)} if "Degree" in col else {}
-        if row[col["Status"]] != "Open" and row[col["Closed by"]] == "digest":
-            # closed earlier only because the digest stopped listing it
-            update.update({col["Status"]: text("Open"), col["Closed on"]: text(""),
-                           col["Closed by"]: text("")})
-            reopened += 1
-        if update:
-            reqs += write(sid, where[key] + shift, update)
     failed = set(failed)
     for key, i in where.items():
         row = rows[i - 1]
-        if key in open_keys or key in still_listed or row[col["Status"]] != "Open":
+        if key in open_keys or row[col["Status"]] != "Open":
             continue
         tasks = set(filter(None, row[col["Sources"]].split(", ")))
         if tasks & failed or tasks <= UNCHECKABLE:
