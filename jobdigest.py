@@ -144,14 +144,32 @@ def sponsorship_from_text(text):
 
 
 class Described(str):
-    """A sponsorship label that also remembers whether the description rules out a
-    master's student (undergrad-only or PhD-only)."""
-    wrong_degree = False
+    """A sponsorship label that also remembers the degree the description asks for
+    (`degree`) and, when that rules out a master's student, says so (`wrong_degree`)."""
+    degree = ""
+    wrong_degree = ""
+
+
+WRONG_DEGREES = {"Undergrad only", "PhD only"}
+
+
+def degree_of(text):
+    """The degree a posting asks for, as the tracker's Degree column shows it."""
+    if not text:
+        return ""
+    if undergrad_only_text(text):
+        return "Undergrad only"
+    if phd_only_text(text):
+        return "PhD only"
+    if GRAD_TEXT_RE.search(text):
+        return "Grad OK"
+    return ""
 
 
 def described(text):
     label = Described(sponsorship_from_text(text))
-    label.wrong_degree = undergrad_only_text(text) or phd_only_text(text)
+    label.degree = degree_of(text)
+    label.wrong_degree = label.degree if label.degree in WRONG_DEGREES else ""
     return label
 
 
@@ -249,7 +267,8 @@ def job(company, title, url, locations, source, sponsorship, posted=None, job_id
         "locations": [l.strip() for l in locations if l and l.strip()],
         "source": source,
         "sponsorship": str(sponsorship),
-        "wrong_degree": getattr(sponsorship, "wrong_degree", False),
+        "degree": getattr(sponsorship, "degree", ""),
+        "wrong_degree": getattr(sponsorship, "wrong_degree", ""),
         "posted": posted,
         "job_id": job_id,  # the board's own ID, which survives a title change
     }
@@ -1435,7 +1454,9 @@ def check_degree(jobs):
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         texts = dict(zip(urls, pool.map(posting_text, urls)))
     for j in jobs:
-        j["wrong_degree"] = j["wrong_degree"] or described(texts[j["url"]]).wrong_degree
+        d = described(texts[j["url"]])
+        j["wrong_degree"] = j["wrong_degree"] or d.wrong_degree
+        j["degree"] = j["wrong_degree"] or j["degree"] or d.degree
 
 
 def from_simplify():
@@ -1534,13 +1555,14 @@ def merge(jobs, ids=None, wrong_degree_keys=None):
     board's posting ID to the key it was first saved under: when a company renames a
     posting, the job (and its alert-email copies) stays under that first key, so it
     keeps its sheet row instead of showing up as new. New IDs are added to `ids`.
-    Keys of jobs left out only for being undergrad- or PhD-only go in
-    `wrong_degree_keys`: they're still open, so the tracker mustn't close their rows."""
+    Jobs left out for being undergrad- or PhD-only go in the dict `wrong_degree_keys`
+    (Key -> "Undergrad only"/"PhD only"): they're still open, so the tracker keeps
+    their rows Open and shows that in its Degree column."""
     ids = {} if ids is None else ids
     renamed = {}
     for j in jobs:
         if j["url"] in config.WRONG_DEGREE_POSTINGS:
-            j["wrong_degree"] = True
+            j["wrong_degree"] = j["degree"] = config.WRONG_DEGREE_POSTINGS[j["url"]]
         if j.get("job_id"):
             key = title_key(j)
             first = ids.setdefault(j["job_id"], key)
@@ -1565,11 +1587,14 @@ def merge(jobs, ids=None, wrong_degree_keys=None):
     fold_shortened_alerts(merged)
     # One board's description saying undergrads only (or PhDs only) rules out its
     # alert-email copies too.
-    wrong = {k for k, m in merged.items()
-             if m.get("wrong_degree") or k in config.WRONG_DEGREE_JOBS}
+    wrong = {k: m.get("wrong_degree") or config.WRONG_DEGREE_JOBS[k]
+             for k, m in merged.items() if m.get("wrong_degree") or k in config.WRONG_DEGREE_JOBS}
     if wrong_degree_keys is not None:
         wrong_degree_keys.update(wrong)
     merged = {k: m for k, m in merged.items() if k not in wrong}
+    for m in merged.values():
+        if not m.get("degree") and GRAD_RE.search(m["title"]):  # "BS/MS", "Graduate Intern"
+            m["degree"] = "Grad OK"
     for key in config.NO_SPONSORSHIP_JOBS:
         if key in merged:
             merged[key]["sponsorship"] = "No sponsorship"
@@ -1581,7 +1606,8 @@ def absorb(m, j):
     for source, url in j["links"].items():
         m["links"].setdefault(source, url)
     m["tasks"] |= j["tasks"]
-    m["wrong_degree"] = m.get("wrong_degree") or j.get("wrong_degree", False)
+    m["wrong_degree"] = m.get("wrong_degree") or j.get("wrong_degree", "")
+    m["degree"] = m["wrong_degree"] or m.get("degree") or j.get("degree", "")
     for source, day in j["received"].items():  # earliest alert email per source
         prev = m["received"].get(source)
         m["received"][source] = min(prev, day) if prev else day
@@ -1724,7 +1750,7 @@ def main():
         ALERT_LOOKBACK = "60d"  # include every alert already in the inbox
     raw, errors, failed = collect()
     ids = json.loads(IDS_FILE.read_text()) if IDS_FILE.exists() else {}
-    wrong_degree_keys = set()
+    wrong_degree_keys = {}
     jobs = merge(raw, ids, wrong_degree_keys)
     new_jobs = [j for j in jobs if j["key"] not in seen]
     if os.environ.get("SHEET_ID") and not args.dry_run:
