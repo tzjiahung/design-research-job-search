@@ -151,7 +151,7 @@ class Described(str):
     wrong_degree = ""
 
 
-WRONG_DEGREES = {"Undergrad only", "PhD only"}
+WRONG_DEGREES = {"Bachelor's", "PhD"}
 
 # Degree levels a title or an enrollment sentence names: U(ndergrad), M(aster's), P(hD).
 LEVEL_RES = {
@@ -165,7 +165,7 @@ ENROLLED_RE = re.compile(
     r"pursuing|enrolled|working towards?|currently (a|an|in)\b|in (the )?process of obtaining|"
     r"students?\b|candidates?\b|degree program|program of study", re.I)
 DEGREE_LABELS = {
-    "U": "Undergrad only", "M": "Master's only", "P": "PhD only",
+    "U": "Bachelor's", "M": "Master's", "P": "PhD",
     "UM": "Bachelor's/Master's", "MP": "Master's/PhD", "UP": "Any level", "UMP": "Any level",
 }
 
@@ -191,14 +191,14 @@ def title_degree(title):
 
 def degree_of(text):
     """The degree a posting's description asks for, as the tracker's Degree column and
-    the email's tag show it: "Undergrad only", "Master's only", "PhD only",
+    the email's tag show it: "Bachelor's", "Master's", "PhD",
     "Bachelor's/Master's", "Master's/PhD", "Any level", or "" when it doesn't say."""
     if not text:
         return ""
     if undergrad_only_text(text):  # the long-tested checks win
-        return "Undergrad only"
+        return "Bachelor's"
     if phd_only_text(text):
-        return "PhD only"
+        return "PhD"
     found = set()
     for sentence in re.split(r"(?<=[.!?;:])\s+|\n+|•", text):
         if len(sentence) < 400 and ENROLLED_RE.search(sentence):
@@ -268,8 +268,8 @@ def phd_only_text(text):
 
 
 def wrong_degree(title):
-    """"PhD only" or "Undergrad only" when the title says so, else ""."""
-    return "PhD only" if phd_only(title) else "Undergrad only" if undergrad_only(title) else ""
+    """"PhD" or "Bachelor's" when the title says so, else ""."""
+    return "PhD" if phd_only(title) else "Bachelor's" if undergrad_only(title) else ""
 
 
 def is_design_role(title):
@@ -669,7 +669,7 @@ def from_meta():
         out.append(job("Meta", j["title"], f"https://www.metacareers.com/jobs/{jid}",
                        j.get("locations", []), "Meta", "Not stated"))
         if meta_phd_only(j):
-            out[-1]["wrong_degree"] = out[-1]["degree"] = "PhD only"
+            out[-1]["wrong_degree"] = out[-1]["degree"] = "PhD"
     return out
 
 
