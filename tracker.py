@@ -21,13 +21,15 @@ from jobdigest import fetch_json, plain_name
 API = "https://sheets.googleapis.com/v4/spreadsheets"
 TAB = "Openings"
 HEADERS = ["Status", "Application", "Applied on", "Company", "Industry", "Title", "Region", "Locations",
-           "Sponsorship", "Posted", "Via", "First seen", "Last seen", "Closed on", "Notes", "Key", "Sources",
+           "Sponsorship", "Degree", "Posted", "Via", "First seen", "Last seen", "Closed on", "Notes", "Key", "Sources",
            "Closed by"]
 COL = {h: i for i, h in enumerate(HEADERS)}  # the layout set_up() creates
 STAGES = ["Saved", "Applied", "Interviewing", "Rejected", "Offer"]  # "Application" dropdown
 # Alert emails just stop mentioning a job, so they can't tell us it closed.
 UNCHECKABLE = {"email alerts"}
 USER_OWNED = {"Application", "Applied on", "Notes"}
+# Columns added after the sheet was made: filled in when the sheet has them.
+OPTIONAL = {"Degree"}
 
 
 INDUSTRY = {plain_name(c): ind for ind, cos in config.INDUSTRIES.items() for c in cos}
@@ -127,9 +129,13 @@ def set_up(sheet, tabs):
     return sid
 
 
-def sync(jobs, failed, seen, today):
+def sync(jobs, failed, seen, today, still_listed=None):
     """Bring the Openings tab up to date. `jobs` are the merged open jobs from this run;
-    `failed` names the boards that couldn't be read (their jobs are left as they are)."""
+    `failed` names the boards that couldn't be read (their jobs are left as they are);
+    `still_listed` maps Keys of open jobs the digest leaves out to why ("Undergrad only",
+    "PhD only"): their rows stay Open (Status is about the posting, not the fit), and
+    the Degree column says why."""
+    still_listed = still_listed or {}
     from jobdigest import primary_link
     sheet = Sheet()
     tabs = sheet.get("", fields="sheets.properties,sheets.basicFilter")["sheets"]
@@ -138,7 +144,7 @@ def sync(jobs, failed, seen, today):
     if sid is None:
         sid = set_up(sheet, tabs)
     header, *rows = sheet.get(f"/values/{TAB}").get("values", [[]])
-    missing = [h for h in HEADERS if h not in header and h not in USER_OWNED]
+    missing = [h for h in HEADERS if h not in header and h not in USER_OWNED | OPTIONAL]
     if missing:
         raise RuntimeError(f"sheet is missing columns: {', '.join(missing)}")
     col = {h: i for i, h in enumerate(header)}
@@ -168,6 +174,7 @@ def sync(jobs, failed, seen, today):
                 col["Region"]: text(", ".join(j["regions"])),
                 col["Locations"]: text("; ".join(j["locations"])),
                 col["Sponsorship"]: text(j["sponsorship"]),
+                **({col["Degree"]: text(j.get("degree") or "Not stated")} if "Degree" in col else {}),
                 col["Posted"]: text(j["posted"] or ""), col["Via"]: links(j["links"]),
                 col["First seen"]: text(first_seen), col["Last seen"]: text(today),
                 col["Closed on"]: text(""), col["Key"]: text(j["key"]),
@@ -190,10 +197,22 @@ def sync(jobs, failed, seen, today):
                     for h in ("Status", "Closed on", "Closed by"):
                         del update[col[h]]
             reqs += write(sid, where[j["key"]] + shift, update)
+    for key, degree in still_listed.items():
+        if key not in where:
+            continue  # never in the sheet: the digest leaves it out
+        row = rows[where[key] - 1]
+        update = {col["Degree"]: text(degree)} if "Degree" in col else {}
+        if row[col["Status"]] != "Open" and row[col["Closed by"]] == "digest":
+            # closed earlier only because the digest stopped listing it
+            update.update({col["Status"]: text("Open"), col["Closed on"]: text(""),
+                           col["Closed by"]: text("")})
+            reopened += 1
+        if update:
+            reqs += write(sid, where[key] + shift, update)
     failed = set(failed)
     for key, i in where.items():
         row = rows[i - 1]
-        if key in open_keys or row[col["Status"]] != "Open":
+        if key in open_keys or key in still_listed or row[col["Status"]] != "Open":
             continue
         tasks = set(filter(None, row[col["Sources"]].split(", ")))
         if tasks & failed or tasks <= UNCHECKABLE:
