@@ -215,6 +215,8 @@ COMPANY_ALIASES = {
     "treyarch": "activision", "blizzard": "activision", "doordash": "doordash usa",
     # Match Group's Lever board; Jobright lists the same jobs as "Match" or "Tinder".
     "match": "match group", "tinder": "match group",
+    # Jobright lists UHS jobs as both "UHS" and "Jobs at UHS".
+    "uhs": "jobs at uhs",
 }
 
 # Display names for boards whose slug isn't the company name.
