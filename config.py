@@ -89,7 +89,7 @@ CLEAR_UX_TERMS = [
     r"human[- ]computer interaction", r"human[- ]centered design",
 ]
 
-# Titles naming only a PhD ("UX Research Intern, PhD") are skipped; "MS/PhD" or
+# Titles naming only a PhD ("UX Research Intern, PhD") are tagged "PhD only"; "MS/PhD" or
 # "BS/MS/PhD" are kept because another degree is listed too.
 PHD_PATTERNS = [r"\bph\.?\s?d\b", r"doctora(l|te)"]
 OTHER_DEGREE_PATTERNS = [
@@ -97,13 +97,13 @@ OTHER_DEGREE_PATTERNS = [
 ]
 
 # Titles naming only an undergrad degree ("UX Intern - Undergrad Students") are
-# skipped; "Undergraduate or Graduate" and "BS/MS" are kept.
+# tagged "Undergrad only"; "Undergraduate or Graduate" and "BS/MS" are kept.
 UNDERGRAD_PATTERNS = [r"undergrad", r"bachelor"]
 GRAD_PATTERNS = [
     r"(?<!under)graduate", r"master", r"\b(ms|ma|mba|msc|mfa|mdes|mhci)\b", r"\bph\.?\s?d\b",
 ]
 # Descriptions that ask only for undergrads ("Second-year undergraduate student pursuing a
-# Bachelor's degree") are skipped too, unless they also mention a graduate degree.
+# Bachelor's degree") are tagged too, unless they also mention a graduate degree.
 UNDERGRAD_TEXT_PATTERNS = [
     r"undergraduate students?\b",
     r"(pursuing|enrolled in|working toward)[^.\n]{0,40}(bachelor|undergraduate)",
@@ -114,7 +114,7 @@ GRAD_TEXT_PATTERNS = [
     r"\bph\.?\s?d\b",
 ]
 # Descriptions that ask only for PhD students ("Currently pursuing a PhD in statistics")
-# are skipped too, unless they also mention a bachelor's or master's.
+# are tagged too, unless they also mention a bachelor's or master's.
 PHD_TEXT_PATTERNS = [
     r"(pursuing|enrolled in|working towards?|in (the )?process of obtaining)[^.\n]{0,80}\bph\.?\s?d\b",
 ]
