@@ -512,6 +512,7 @@ def from_oracle(site):
 
 def from_phenom(site):
     found = {}
+    pages = "/".join(filter(None, [site["base"], site.get("path", "us/en"), "job"]))
     for term in SEARCH_TERMS:
         body = {"lang": site.get("lang", "en_us"), "deviceType": "desktop",
                 "country": site.get("country", "us"),
@@ -525,7 +526,7 @@ def from_phenom(site):
             if is_design_internship(j.get("title", "")):
                 found[j.get(site.get("id_field", "jobId"))] = j
     return [
-        job(site["company"], j["title"], f"{site['base']}/{site.get('path', 'us/en')}/job/{jid}",
+        job(site["company"], j["title"], f"{pages}/{jid}",
             j.get("multi_location") or [j.get("location", "")], "Phenom",
             described(j.get("descriptionTeaser", "")),
             (j.get("postedDate") or "")[:10] or None)

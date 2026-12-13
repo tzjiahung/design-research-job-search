@@ -203,6 +203,9 @@ SAME_JOBS = {
     "addepar|product design intern summer": "addepar|design intern summer",
     # Jobright relisted Adobe's "2027 Intern – Product Design" (R173804) as "Product Designer".
     "adobe|intern product designer": "adobe|intern product design",
+    # Simplify drops the "(PhD)" from Meta's own title (same posting link).
+    "meta|research scientist intern image sensor design and characterization":
+        "meta|research scientist intern image sensor design and characterization phd",
 }
 
 # Careers sites that embed a Greenhouse board (links carry ?gh_jid=): site -> board slug.
@@ -348,7 +351,8 @@ ICIMS = [
 ]
 PHENOM = [
     {"company": "Honda", "base": "https://careers.honda.com"},
-    {"company": "Activision", "base": "https://careers.activision.com"},
+    # Activision's job pages 404 under /us/en/ (seen 2026-12-12); /job/<id> works.
+    {"company": "Activision", "base": "https://careers.activision.com", "path": ""},
     {"company": "Blizzard", "base": "https://careers.blizzard.com"},
     {"company": "BCG", "base": "https://careers.bcg.com", "lang": "en_global",
      "country": "global", "path": "global/en", "id_field": "jobSeqNo"},
