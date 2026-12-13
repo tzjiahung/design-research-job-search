@@ -177,7 +177,8 @@ SKIP_COMPANIES = ["IBM"]
 # description). Values are the sheet's Key column.
 NO_SPONSORSHIP_JOBS = ["cna insurance|technology intern program agile product design",
                        "sequoia|ui ux software intern summer",  # US citizens only
-                       "optimum|intern product design"]
+                       "optimum|intern product design",
+                       "anduril|product designer intern"]  # U.S. Persons only
 
 # Jobs whose posting asks for undergrads only (or PhDs only) but that we only hear about
 # through alert emails we can't read the posting for (Jobright blocks scripts).
@@ -222,6 +223,7 @@ COMPANY_ALIASES = {
     "match": "match group", "tinder": "match group",
     # Jobright lists UHS jobs as both "UHS" and "Jobs at UHS".
     "uhs": "jobs at uhs",
+    "anduril industries": "anduril",  # Jobright's name for it
 }
 
 # Display names for boards whose slug isn't the company name.
