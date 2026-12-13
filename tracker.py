@@ -3,7 +3,7 @@
 Signs in as a Google Cloud service account (key JSON in SHEET_SA_KEY) that the sheet
 (ID in SHEET_ID, kept secret because this repo is public) is shared with. Each run adds new jobs at the top, refreshes the rest and marks jobs whose
 listing disappeared as Closed (and reopens them if they come back; a job the user closed
-stays closed). "Application", "Applied on" and "Notes" belong to the user
+stays closed). "Interest", "Application", "Applied on" and "Notes" belong to the user
 and are never written, so rows can be sorted or filtered freely: rows are matched by the
 hidden Key, and columns by their header, so the user can add or move columns too. A sort
 must move whole rows, Key included: the filter is kept spanning every column, and a run
@@ -20,14 +20,15 @@ from jobdigest import fetch_json, plain_name
 
 API = "https://sheets.googleapis.com/v4/spreadsheets"
 TAB = "Openings"
-HEADERS = ["Status", "Application", "Applied on", "Company", "Industry", "Title", "Region", "Locations",
+HEADERS = ["Status", "Interest", "Application", "Applied on", "Company", "Industry", "Title", "Region", "Locations",
            "Sponsorship", "Degree", "Posted", "Via", "First seen", "Last seen", "Closed on", "Notes", "Key", "Sources",
            "Closed by"]
 COL = {h: i for i, h in enumerate(HEADERS)}  # the layout set_up() creates
-STAGES = ["Saved", "Applied", "Interviewing", "Rejected", "Offer"]  # "Application" dropdown
+DROPDOWNS = {"Interest": ["Interested", "Not interested"],
+             "Application": ["Saved", "Applied", "Interviewing", "Rejected", "Offer"]}
 # Alert emails just stop mentioning a job, so they can't tell us it closed.
 UNCHECKABLE = {"email alerts"}
-USER_OWNED = {"Application", "Applied on", "Notes"}
+USER_OWNED = {"Interest", "Application", "Applied on", "Notes"}
 # Columns added after the sheet was made: filled in when the sheet has them.
 OPTIONAL = {"Degree"}
 
@@ -91,6 +92,21 @@ def write(sheet_id, row, cells):
     return out
 
 
+def dropdown(options):
+    return {"condition": {"type": "ONE_OF_LIST",
+                          "values": [{"userEnteredValue": v} for v in options]},
+            "showCustomUi": True}
+
+
+def add_dropdowns(sheet_id, col, count):
+    """Dropdowns for the `count` new rows at the top: inserted rows don't get them from
+    their neighbours. Touches only the dropdown, never a cell's value."""
+    return [{"updateCells": {
+        "start": {"sheetId": sheet_id, "rowIndex": 1, "columnIndex": col[h]},
+        "rows": [{"values": [{"dataValidation": dropdown(options)}]}] * count,
+        "fields": "dataValidation"}} for h, options in DROPDOWNS.items() if h in col]
+
+
 def set_up(sheet, tabs):
     """Turn the first tab (or a new one) into the Openings tab, once."""
     first = tabs[0]["properties"]
@@ -115,12 +131,10 @@ def set_up(sheet, tabs):
             "range": {"sheetId": sid, "dimension": "COLUMNS",
                       "startIndex": COL["Key"], "endIndex": len(HEADERS)},
             "properties": {"hiddenByUser": True}, "fields": "hiddenByUser"}},
-        {"setDataValidation": {
-            "range": {"sheetId": sid, "startRowIndex": 1, "startColumnIndex": COL["Application"],
-                      "endColumnIndex": COL["Application"] + 1},
-            "rule": {"condition": {"type": "ONE_OF_LIST",
-                                   "values": [{"userEnteredValue": v} for v in STAGES]},
-                     "showCustomUi": True}}},
+        *({"setDataValidation": {
+            "range": {"sheetId": sid, "startRowIndex": 1, "startColumnIndex": COL[h],
+                      "endColumnIndex": COL[h] + 1},
+            "rule": dropdown(options)}} for h, options in DROPDOWNS.items()),
         {"setBasicFilter": {"filter": {"range": {"sheetId": sid, "startRowIndex": 0,
                                                  "startColumnIndex": 0,
                                                  "endColumnIndex": len(HEADERS)}}}},
@@ -165,6 +179,7 @@ def sync(jobs, failed, seen, today):
     if new:
         reqs.append({"insertDimension": {"range": {"sheetId": sid, "dimension": "ROWS",
                                                    "startIndex": 1, "endIndex": 1 + shift}}})
+        reqs += add_dropdowns(sid, col, shift)
 
     def cells(j, first_seen):
         return {col["Status"]: text("Open"), col["Closed by"]: text(""), col["Company"]: text(j["company"]),
