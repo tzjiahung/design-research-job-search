@@ -196,6 +196,9 @@ WRONG_DEGREE_POSTINGS = {
 
 # The same job under a different title on another board: {new Key: Key already in the sheet}.
 SAME_JOBS = {
+    # Handshake puts AEP's job number in the title; Jobright doesn't.
+    "american electric power|user experience design intern":
+        "american electric power|r20054 user experience design intern",
     # Lenny's Jobs says "Design", PTC's posting (via Jobright) says "Designer".
     "ptc|ui ux design intern summer": "ptc|ui ux designer intern summer",
     # Jobright lists one Carnival posting under both brands (the text says "Princess").
