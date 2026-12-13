@@ -206,6 +206,8 @@ SAME_JOBS = {
     # Simplify drops the "(PhD)" from Meta's own title (same posting link).
     "meta|research scientist intern image sensor design and characterization":
         "meta|research scientist intern image sensor design and characterization phd",
+    # Jobright adds "Winter 2027" to Skydio's "UX Product Design Intern" (Ashby).
+    "skydio|ux product design intern winter": "skydio|ux product design intern",
 }
 
 # Careers sites that embed a Greenhouse board (links carry ?gh_jid=): site -> board slug.
