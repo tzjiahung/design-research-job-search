@@ -3,12 +3,13 @@
 Signs in as a Google Cloud service account (key JSON in SHEET_SA_KEY) that the sheet
 (ID in SHEET_ID, kept secret because this repo is public) is shared with. Each run adds new jobs at the top, refreshes the rest and marks jobs whose
 listing disappeared as Closed (and reopens them if they come back; a job the user closed
-stays closed). "Interest", "Application", "Applied on" and "Notes" belong to the user
+stays closed). A closed job that is posted anew (see is_repost) gets a new row instead. "Interest", "Application", "Applied on" and "Notes" belong to the user
 and are never written, so rows can be sorted or filtered freely: rows are matched by the
 hidden Key, and columns by their header, so the user can add or move columns too. A sort
 must move whole rows, Key included: the filter is kept spanning every column, and a run
 stops without writing if a row's Key doesn't match its Company.
 """
+import datetime
 import json
 import os
 import re
@@ -28,6 +29,11 @@ DROPDOWNS = {"Interest": ["Interested", "Not interested"],
              "Application": ["Saved", "Applied", "Interviewing", "Rejected", "Offer"]}
 # Alert emails just stop mentioning a job, so they can't tell us it closed.
 UNCHECKABLE = {"email alerts"}
+# Sources whose links are different in every email, so they can't identify a posting.
+UNSTABLE_LINKS = {"Handshake", "Lenny's Jobs"}
+# A closed job listed under another link counts as a repost only after this many days:
+# job boards sometimes relist the same job under a new link.
+REPOST_DAYS = 30
 USER_OWNED = {"Interest", "Application", "Applied on", "Notes"}
 # Columns added after the sheet was made: filled in when the sheet has them.
 OPTIONAL = {"Degree"}
@@ -52,7 +58,7 @@ class Sheet:
         self.auth = {"Authorization": f"Bearer {token()}"}
 
     def get(self, path, **params):
-        return fetch_json(f"{self.base}{path}?{urllib.parse.urlencode(params)}",
+        return fetch_json(f"{self.base}{path}?{urllib.parse.urlencode(params, doseq=True)}",
                           headers=self.auth)
 
     def update(self, requests):
@@ -76,6 +82,77 @@ def links(by_source):
     value = " · ".join(names)
     return {"userEnteredValue": {"stringValue": value},
             "textFormatRuns": [r for r in runs if r["startIndex"] < len(value)]}
+
+
+def row_links(sheet, col):
+    """{Key: {source: link}} as the sheet has them now, from the Via column."""
+    def column(h):
+        letter = chr(ord("A") + col[h]) if col[h] < 26 else "A" + chr(ord("A") + col[h] - 26)
+        return f"{TAB}!{letter}:{letter}"
+
+    data = sheet.get("", ranges=[column("Via"), column("Key")],
+                     fields=",".join(f"sheets.data.rowData.values.{f}" for f in
+                                     ("formattedValue", "hyperlink", "textFormatRuns")))
+    via, keys = ([(r.get("values") or [{}])[0] for r in d.get("rowData", [])]
+                 for d in data["sheets"][0]["data"])
+    out = {}
+    for cell, key in zip(via, keys):
+        names = cell.get("formattedValue", "").split(" · ")
+        uris = ([cell["hyperlink"]] if cell.get("hyperlink") else
+                [r["format"]["link"]["uri"] for r in cell.get("textFormatRuns", [])
+                 if r.get("format", {}).get("link", {}).get("uri")])
+        if key.get("formattedValue") and len(names) == len(uris):
+            out[key["formattedValue"]] = dict(zip(names, uris))
+    return out
+
+
+def stable(by_source):
+    return {s: u for s, u in by_source.items() if s not in UNSTABLE_LINKS}
+
+
+def same_posting(a, b):
+    """Whether two links lead to the same posting: equal, or sharing a posting ID (a long
+    number or a UUID), since sites change the rest of a link now and then."""
+    def ids(url):
+        return set(re.findall(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{20,}|\d{5,}",
+                              url.lower()))
+    return a == b or bool(ids(a) & ids(b))
+
+
+def listed_as(links, others):
+    """True if any of a job's `links` is a posting in `others`, False if a source they
+    share now has another one, None if there's nothing to compare."""
+    links, others = stable(links), stable(others)
+    if any(same_posting(a, b) for a in links.values() for b in others.values()):
+        return True
+    return False if links.keys() & others.keys() else None
+
+
+def title_year(title):
+    return max(re.findall(r"\b20\d\d\b", title), default="")
+
+
+def parse_day(value):
+    """The "Closed on" date, however the sheet shows it, or None."""
+    for form in ("%Y-%m-%d", "%Y/%m/%d", "%m/%d/%Y"):
+        try:
+            return datetime.datetime.strptime(value.strip(), form).date()
+        except ValueError:
+            pass
+
+
+def is_repost(job, title, closed_on, links, earlier, today):
+    """Whether `job` is a new opening of a closed one: its title has a later year, or it
+    has another posting link and the old one closed at least REPOST_DAYS ago. `links` are
+    the closed row's, `earlier` those of any older rows for the same job, so an old
+    listing that resurfaces isn't taken for a new one."""
+    if any(listed_as(job["links"], old) for old in [links, *earlier]):
+        return False
+    if title_year(title) and title_year(job["title"]) > title_year(title):
+        return True
+    closed = parse_day(closed_on)
+    return (listed_as(job["links"], links) is False and closed is not None
+            and (datetime.date.fromisoformat(today) - closed).days >= REPOST_DAYS)
 
 
 def write(sheet_id, row, cells):
@@ -147,7 +224,7 @@ def sync(jobs, failed, seen, today):
     """Bring the Openings tab up to date. `jobs` are the merged open jobs from this run
     (undergrad- and PhD-only ones included: Status is about the posting, Degree about
     the fit); `failed` names the boards that couldn't be read (their jobs are left as
-    they are)."""
+    they are). Returns the counts and the Keys of reposted jobs."""
     from jobdigest import primary_link
     sheet = Sheet()
     tabs = sheet.get("", fields="sheets.properties,sheets.basicFilter")["sheets"]
@@ -171,8 +248,27 @@ def sync(jobs, failed, seen, today):
             "The sheet wasn't updated; fix the Keys (or undo the sort) first.")
     where = {r[col["Key"]]: i + 1 for i, r in enumerate(rows) if r[col["Key"]]}
 
-    new = [j for j in jobs if j["key"] not in where]
-    newest = lambda j: j["posted"] or seen.get(j["key"], today)
+    old_links = row_links(sheet, col)
+    earlier = {}  # links on the rows of earlier openings, by the Key they had
+    for key in where:
+        if "|closed " in key:
+            earlier.setdefault(key.split("|closed ")[0], []).append(old_links.get(key, {}))
+    undated = {i for i in where.values()
+               if rows[i - 1][col["Status"]] == "Closed" and not rows[i - 1][col["Closed on"]].strip()}
+    for i in undated:  # closed by the user: start the repost clock when we first see it
+        rows[i - 1][col["Closed on"]] = today
+
+    reposts = {}  # Key -> when the earlier opening closed
+    for j in jobs:
+        row = rows[where[j["key"]] - 1] if j["key"] in where else None
+        if row and row[col["Status"]] == "Closed" and is_repost(
+                j, row[col["Title"]], row[col["Closed on"]], old_links.get(j["key"], {}),
+                earlier.get(j["key"], []), today):
+            reposts[j["key"]] = row[col["Closed on"]]
+
+    new = [j for j in jobs if j["key"] not in where or j["key"] in reposts]
+    first_seen = lambda j: today if j["key"] in reposts else seen.get(j["key"], today)
+    newest = lambda j: j["posted"] or first_seen(j)
     new.sort(key=newest, reverse=True)
     shift = len(new)  # new rows go in at the top, pushing the rest down
     reqs = []
@@ -196,12 +292,24 @@ def sync(jobs, failed, seen, today):
                    if plain_name(j["company"]) in INDUSTRY else {})}
 
     for i, j in enumerate(new):
-        reqs += write(sid, 1 + i, cells(j, seen.get(j["key"], today)))
+        update = cells(j, first_seen(j))
+        if j["key"] in reposts and "Notes" in col:  # only ever written on a brand-new row
+            update[col["Notes"]] = text(
+                f"Possible repost, earlier one closed {reposts[j['key']]}")
+        reqs += write(sid, 1 + i, update)
+    for key, closed_on in reposts.items():  # the new row takes over the Key
+        reqs += write(sid, where[key] + shift, {col["Key"]: text(f"{key}|closed {closed_on}")})
+    for i in undated:
+        reqs += write(sid, i + shift, {col["Closed on"]: text(today)})
     reopened = closed = 0
     open_keys = {j["key"] for j in jobs}
     for j in jobs:
-        if j["key"] in where:
+        if j["key"] in where and j["key"] not in reposts:
             row = rows[where[j["key"]] - 1]
+            links_now = old_links.get(j["key"], {})
+            if (any(listed_as(j["links"], old) for old in earlier.get(j["key"], []))
+                    and not listed_as(j["links"], links_now)):
+                continue  # an earlier opening's listing again; keep the current one's details
             update = cells(j, row[col["First seen"]])
             if row[col["Status"]] != "Open":
                 if row[col["Closed by"]] == "digest":
@@ -209,6 +317,8 @@ def sync(jobs, failed, seen, today):
                 else:  # the user closed it; leave that be
                     for h in ("Status", "Closed on", "Closed by"):
                         del update[col[h]]
+                    if stable(links_now):  # keep the closed posting's, to spot a repost
+                        del update[col["Title"]], update[col["Via"]]
             if ("Degree" in col and not j.get("degree")
                     and row[col["Degree"]] not in ("", "Not stated")):
                 del update[col["Degree"]]  # this run couldn't tell; keep what we knew
@@ -227,7 +337,8 @@ def sync(jobs, failed, seen, today):
         closed += 1
     reqs += widen_filter(tabs, sid, len(header))
     sheet.update(reqs)
-    return {"added": len(new), "reopened": reopened, "closed": closed}
+    return {"added": len(new), "reopened": reopened, "closed": closed,
+            "reposts": sorted(reposts)}
 
 
 def key_fits(key, company):

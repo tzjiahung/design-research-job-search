@@ -1831,7 +1831,9 @@ def main():
     if os.environ.get("SHEET_ID") and not args.dry_run:
         try:
             import tracker
-            print("sheet:", tracker.sync(jobs, failed, seen, datetime.date.today().isoformat()))
+            result = tracker.sync(jobs, failed, seen, datetime.date.today().isoformat())
+            print("sheet:", result)
+            new_jobs += [j for j in jobs if j["key"] in result["reposts"] and j not in new_jobs]
         except Exception as exc:  # the email still goes out
             errors.append(f"Google Sheet: {exc}")
 

@@ -189,7 +189,16 @@ Saved / Applied / Interviewing / Rejected / Offer), Applied on and Notes columns
 **Closed** when its listing disappears. If a board can't be read in a run, its jobs are left
 as they are, so an error never closes anything. Jobs found only in alert emails can't be
 checked and stay Open. A job you set to Closed yourself stays closed, even if the
-listing is still up; the digest only reopens jobs it closed. **Interest**, **Application**,
+listing is still up; the digest only reopens jobs it closed.
+
+If a closed job is posted again as a new opening, it gets a new Open row at the top (and a
+place in the email), with the note "Possible repost, earlier one closed …"; the old row stays
+Closed. It counts as a new opening when the title has a later year ("Summer 2028" after
+"Summer 2027"), or when it has a different posting link and the old one closed at least 30
+days ago (`REPOST_DAYS` in `tracker.py`). Handshake links change in every email, so for those
+only the year counts. If you leave Closed on empty, the digest fills in the day it noticed.
+
+**Interest**, **Application**,
 **Applied on** and **Notes** are yours; the digest never writes them. Sort, filter, or add and move columns freely: the digest finds its own
 columns by their header names, so don't rename those.
 
