@@ -160,7 +160,8 @@ GREENHOUSE = [
     "onrunning", "aloyoga", "gymshark", "vuori", "fanaticsinc", "zwift", "future",
     "bauerhockeycascademaveriklacrosse",
 ]
-LEVER = ["spotify", "palantir", "crypto", "binance", "brooksrunning", "zoox"]
+LEVER = ["spotify", "palantir", "crypto", "binance", "brooksrunning", "zoox",
+         "tri"]  # Toyota Research Institute
 ASHBY = [
     "notion", "linear", "ramp", "openai", "perplexity", "miro", "plaid", "wealthsimple",
     "patreon", "Superhuman Platform Inc", "mobbin.com",
@@ -232,6 +233,7 @@ COMPANY_ALIASES = {
 # Display names for boards whose slug isn't the company name.
 NAMES = {"Superhuman Platform Inc": "Superhuman (Grammarly)", "mobbin.com": "Mobbin",
          "whoop": "WHOOP", "eightsleep": "Eight Sleep", "1x": "1X", "zoox": "Zoox",
+         "tri": "Toyota Research Institute",
          "goprojobs": "GoPro", "andurilindustries": "Anduril", "onrunning": "On",
          "aloyoga": "Alo Yoga", "fanaticsinc": "Fanatics", "future": "Future (fitness coaching)",
          "bauerhockeycascademaveriklacrosse": "Bauer", "ladder": "Ladder (fitness app)",
