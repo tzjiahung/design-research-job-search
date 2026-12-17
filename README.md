@@ -8,7 +8,7 @@ once, even when several boards list it.
 - ~100 companies' own job boards on Greenhouse, Lever, Ashby, SmartRecruiters, Workable and Teamtailor (Figma, Airbnb, Stripe,
   Notion, Coinbase, Roblox, Pinterest, Duolingo, Wise, ServiceNow, ...), including hardware
   and device makers (Oura, WHOOP, Eight Sleep, Peloton, GoPro, Skydio, Figure,
-  1X, Agility Robotics, Anduril, Lucid, Zoox, Nuro, Motional, Wayve)
+  1X, Agility Robotics, Anduril, Lucid, Zoox, Nuro, Motional, Wayve, Toyota Research Institute)
 - Sports, outdoor and fitness brands: Nike, adidas, Under Armour, New Balance, Brooks,
   On, ASICS, Salomon, HOKA/UGG (Deckers), The North Face/Vans (VF), Columbia, Alo Yoga,
   Vuori, Gymshark, Fanatics, Bauer, Specialized, Trek, YETI, Academy Sports, plus
